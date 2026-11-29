@@ -28,7 +28,7 @@ bloom_hashval bloom_calc_hash64(const void *buffer, int len);
 ////////////////////////////////////////////////////////////////////////////////
 #define ERROR_TIGHTENING_RATIO 0.5
 #define CUR_FILTER(sb) ((sb)->filters + ((sb)->nfilters - 1))
-static int SBChain_AddLink(SBChain *chain, uint64_t size, double error_rate) {
+static int SBChain_AddLink(SBChain *chain, uint64_t size, double error_rate, uint64_t max_bytes) {
     chain->filters =
         RedisModule_Realloc(chain->filters, sizeof(*chain->filters) * (chain->nfilters + 1));
 
@@ -36,7 +36,7 @@ static int SBChain_AddLink(SBChain *chain, uint64_t size, double error_rate) {
     *newlink = (SBLink){
         .size = 0,
     };
-    int rc = bloom_init(&newlink->inner, size, error_rate, chain->options);
+    int rc = bloom_init_with_limit(&newlink->inner, size, error_rate, chain->options, max_bytes);
     if (rc != 0) {
         return rc == 1 ? SB_INVALID : SB_OOM;
     }
@@ -99,7 +99,7 @@ int SBChain_Add(SBChain *sb, const void *data, size_t len) {
             return -1;
         }
         double error = cur->inner.error * ERROR_TIGHTENING_RATIO;
-        if (SBChain_AddLink(sb, cur->inner.entries * (uint64_t)sb->growth, error) != 0) {
+        if (SBChain_AddLink(sb, cur->inner.entries * (uint64_t)sb->growth, error, 0) != 0) {
             return -1;
         }
         cur = CUR_FILTER(sb);
@@ -127,6 +127,11 @@ int SBChain_Check(const SBChain *sb, const void *data, size_t len) {
 
 SBChain *SB_NewChain(uint64_t initsize, double error_rate, unsigned options, unsigned growth,
                      int *err) {
+    return SB_NewChainWithLimit(initsize, error_rate, options, growth, err, 0);
+}
+
+SBChain *SB_NewChainWithLimit(uint64_t initsize, double error_rate, unsigned options, unsigned growth,
+                            int *err, uint64_t max_bytes) {
     if (initsize == 0 || error_rate == 0 || error_rate >= 1) {
         *err = SB_INVALID;
         return NULL;
@@ -135,7 +140,7 @@ SBChain *SB_NewChain(uint64_t initsize, double error_rate, unsigned options, uns
     sb->growth = growth;
     sb->options = options;
     double tightening = (options & BLOOM_OPT_NO_SCALING) ? 1 : ERROR_TIGHTENING_RATIO;
-    *err = SBChain_AddLink(sb, initsize, error_rate * tightening);
+    *err = SBChain_AddLink(sb, initsize, error_rate * tightening, max_bytes);
     if (*err != SB_SUCCESS) {
         SBChain_Free(sb);
         return NULL;

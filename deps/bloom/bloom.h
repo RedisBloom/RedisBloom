@@ -83,6 +83,9 @@ struct bloom {
 #define BLOOM_MAX_HASHES ((uint32_t)(DBL_MANT_DIG - DBL_MIN_EXP + 1))
 
 int bloom_init(struct bloom *bloom, uint64_t entries, double error, unsigned options);
+/* Like bloom_init, but reject a bit array larger than max_bytes (0 means unlimited). */
+int bloom_init_with_limit(struct bloom *bloom, uint64_t entries, double error, unsigned options,
+                          uint64_t max_bytes);
 
 /** ***************************************************************************
  * Deprecated, use bloom_init()

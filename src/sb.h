@@ -48,6 +48,9 @@ enum sb_rc {
  */
 SBChain *SB_NewChain(uint64_t initsize, double error_rate, unsigned options, unsigned growth,
                      int *err);
+/* Limit only the initial bit-array allocation; subsequent growth is unchanged. */
+SBChain *SB_NewChainWithLimit(uint64_t initsize, double error_rate, unsigned options, unsigned growth,
+                            int *err, uint64_t max_bytes);
 
 /**
  * Create a new chain from a 'template'. This template will copy an existing

@@ -52,6 +52,7 @@ typedef struct {
     long long capacity;
     double error_rate;
     int autocreate;
+    int check_maxmemory;
     // int must_exist;
     int is_multi;
     long long expansion;
@@ -97,14 +98,27 @@ static const char *statusStrerror(int status) {
     }
 }
 
-/**
- * Common function for adding one or more items to a bloom filter.
- * capacity and error rate must not be 0.
- */
+/* AOF replay may run with a lower maxmemory than when the filter was created,
+ * and a replica may have a lower maxmemory than its primary. Skip the limit
+ * in both cases so previously accepted creation commands can be replayed. */
+static uint64_t bfGetCreationMaxmemory(RedisModuleCtx *ctx) {
+    if (!RedisModule_GetMaxmemory) {
+        return 0;
+    }
+
+    int flags = RedisModule_GetContextFlags(ctx);
+    if (flags & (REDISMODULE_CTX_FLAGS_LOADING | REDISMODULE_CTX_FLAGS_REPLICATED)) {
+        return 0;
+    }
+
+    return RedisModule_GetMaxmemory();
+}
+
 static SBChain *bfCreateChain(RedisModuleKey *key, double error_rate, size_t capacity,
-                              unsigned expansion, unsigned scaling, int *err) {
-    SBChain *sb = SB_NewChain(capacity, error_rate, BLOOM_OPT_FORCE64 | scaling | BLOOM_OPT_NOROUND,
-                              expansion, err);
+                              unsigned expansion, unsigned scaling, int *err, uint64_t limit) {
+    SBChain *sb = SB_NewChainWithLimit(capacity, error_rate,
+                                     BLOOM_OPT_FORCE64 | scaling | BLOOM_OPT_NOROUND,
+                                     expansion, err, limit);
     if (sb != NULL) {
         *err = SB_SUCCESS;
         RedisModule_ModuleTypeSetValue(key, BFType, sb);
@@ -199,7 +213,8 @@ static int BFReserve_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv,
     }
 
     int err = SB_SUCCESS;
-    if (bfCreateChain(key, error_rate, capacity, expansion, nonScaling, &err) == NULL) {
+    uint64_t limit = bfGetCreationMaxmemory(ctx);
+    if (bfCreateChain(key, error_rate, capacity, expansion, nonScaling, &err, limit) == NULL) {
         if (err == SB_OOM) {
             RedisModule_ReplyWithError(ctx, "ERR Insufficient memory to create filter");
         } else {
@@ -274,8 +289,9 @@ static int bfInsertCommon(RedisModuleCtx *ctx, RedisModuleString *keystr, RedisM
 
     if (status == SB_EMPTY && options->autocreate) {
         int err = SB_SUCCESS;
+        uint64_t limit = options->check_maxmemory ? bfGetCreationMaxmemory(ctx) : 0;
         sb = bfCreateChain(key, options->error_rate, options->capacity, options->expansion,
-                           options->nonScaling, &err);
+                           options->nonScaling, &err, limit);
         if (sb == NULL) {
             if (err == SB_OOM) {
                 RedisModule_ReplyWithError(ctx, "ERR Insufficient memory to create filter");
@@ -354,6 +370,7 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
         .capacity = rm_config.bf_initial_size.value,
         .error_rate = rm_config.bf_error_rate.value,
         .autocreate = 1,
+        .check_maxmemory = 1,
         .is_multi = 1,
         .expansion = rm_config.bf_expansion_factor.value,
         .nonScaling = rm_config.bf_expansion_factor.value == 0 ? BLOOM_OPT_NO_SCALING : 0,

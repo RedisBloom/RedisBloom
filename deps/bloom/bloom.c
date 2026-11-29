@@ -133,6 +133,11 @@ static double calc_bpe(double error) {
 //   1 on invalid argument
 //  -1 on insufficient memory
 int bloom_init(struct bloom *bloom, uint64_t entries, double error, unsigned options) {
+    return bloom_init_with_limit(bloom, entries, error, options, 0);
+}
+
+int bloom_init_with_limit(struct bloom *bloom, uint64_t entries, double error, unsigned options,
+                          uint64_t max_bytes) {
     if (entries < 1 || error <= 0 || error >= 1.0) {
         return 1;
     }
@@ -192,6 +197,7 @@ int bloom_init(struct bloom *bloom, uint64_t entries, double error, unsigned opt
 
     bloom->force64 = (options & BLOOM_OPT_FORCE64);
     bloom->hashes = (int)ceil(LN2 * bloom->bpe); // ln(2)
+    if (max_bytes && bloom->bytes > max_bytes) return -1;
     bloom->bf = (unsigned char *)BLOOM_TRYCALLOC(bloom->bytes, sizeof(unsigned char));
     if (bloom->bf == NULL) {
         return -1;
