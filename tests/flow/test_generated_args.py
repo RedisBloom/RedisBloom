@@ -132,7 +132,7 @@ EXAMPLES = [
 # conflicts and out-of-range numbers.
 INVALID = [
     *((SETUP, ['BF.INSERT', B, 'NOCREATE', *opt, 'ITEMS', 'b']) for opt in (['CAPACITY', 100], ['ERROR', 0.01])),
-    (SETUP, ['CF.INSERT', C, 'NOCREATE', 'CAPACITY', 100, 'ITEMS', 'b']),
+    *((SETUP, [cmd, C, 'NOCREATE', 'CAPACITY', 100, 'ITEMS', 'b']) for cmd in ('CF.INSERT', 'CF.INSERTNX')),
     (SETUP, ['BF.RESERVE', N, 0.01, 100, 'NONSCALING', 'EXPANSION', 2]),
     *((SETUP, ['BF.RESERVE', N, *opt]) for opt in ([0, 100], [1, 100], [-0.1, 100], [0.01, 0])),
     (SETUP, ['BF.SCANDUMP', B, -1]),
@@ -192,8 +192,8 @@ KNOWN_FAILURES = [
      'MOD-22013: a value without its keyword is ignored'),
     (r"invalid: BF\.INSERT \{a\}bf NOCREATE (CAPACITY 100|ERROR 0\.01) ITEMS b accepted wrote$",
      'MOD-21751: NOCREATE with CAPACITY or ERROR is accepted'),
-    (r"invalid: CF\.INSERT \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
-     'MOD-22014: CF.INSERT accepts NOCREATE with CAPACITY, documented as mutually exclusive'),
+    (r"invalid: CF\.INSERT(NX)? \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
+     'MOD-22014: CF.INSERT and CF.INSERTNX accept NOCREATE with CAPACITY, documented as mutually exclusive'),
     (r"invalid: BF\.SCANDUMP \{a\}bf -1 accepted$", 'MOD-21754: a negative cursor ends the dump'),
 ]
 
