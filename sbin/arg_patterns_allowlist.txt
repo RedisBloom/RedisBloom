@@ -12,13 +12,9 @@
 ## pending: command argument parsing and replies to move to the shared argument helper (MOD-21794 item 2)
 arg-index | src/rebloom.c | int ex_loc = RMUtil_ArgIndex("NONSCALING", argv, argc);
 arg-index | src/rebloom.c | ex_loc = RMUtil_ArgIndex("EXPANSION", argv, argc);
-first-letter | src/rebloom.c | switch (tolower(*argstr)) {
-first-letter | src/rebloom.c | if (tolower(*(argstr + 1)) == 'r') { // error rate
-first-letter | src/rebloom.c | if (tolower(*(argstr + 2)) == 'c') {
 arg-index | src/rebloom.c | int mi_loc = RMUtil_ArgIndex("MAXITERATIONS", argv, argc);
 arg-index | src/rebloom.c | int bs_loc = RMUtil_ArgIndex("BUCKETSIZE", argv, argc);
 arg-index | src/rebloom.c | int ex_loc = RMUtil_ArgIndex("EXPANSION", argv, argc);
-first-letter | src/rebloom.c | switch (tolower(*argstr)) {
 strcmp | src/rm_cms.c | if (strcasecmp(token, "CELL_SIZE") != 0) {
 arg-index | src/rm_cms.c | int pos = RMUtil_ArgIndex("WEIGHTS", argv, argc);
 arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSION", argv + 2, argc - 2);
@@ -26,7 +22,6 @@ arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSIO
 arg-index | src/rm_tdigest.c | RMUtil_ArgIndex("OVERRIDE", argv + start_remaining_args, argc - start_remaining_args);
 reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
 reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
-strcmp | src/rm_topk.c | if (strncasecmp(countStr, "WITHCOUNT", len) == 0) {
 reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, heapList[i].item);
 
 ## module configuration (MODULE LOAD arguments and CONFIG SET values), not command arguments
@@ -45,7 +40,7 @@ format-s | src/rebloom.c | RedisModule_Log(ctx, "warning", "%s is capped at %f",
 
 ## whole-token compare: the length is checked first, so no prefix match and no NUL truncation
 strcmp | src/config.h | return strncasecmp(str, name, len);
-strcmp | src/rebloom.c | return strncasecmp(s1, s2, n1);
+strcmp | src/common.h | return strncasecmp(s1, s2, n1);
 
 ## compares or formats server-internal strings (command names, config option names), not user data
 strcmp | src/config.h | return strcasecmp(s, RM_ConfigOptionToString(config));

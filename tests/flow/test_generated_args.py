@@ -179,12 +179,6 @@ BINARY = {
 # match a failure: a rule that matches nothing is fixed and must be deleted. The rules name
 # commands and keywords explicitly, so a new command or keyword with the same bug still fails.
 KNOWN_FAILURES = [
-    (r"variant: BF\.INSERT (CAPACITY|ERROR|EXPANSION|ITEMS|NOCREATE|NONSCALING) -> .* accepted wrote$",
-     'MOD-8175: keyword matched by its first letters'),
-    (r"variant: CF\.INSERT(NX)? (CAPACITY|ITEMS|NOCREATE) -> .* accepted wrote$",
-     'MOD-21753: keyword matched by its first letter'),
-    (r"variant: TOPK\.LIST WITHCOUNT -> ('WITHCOUN'|''|'WITHCOUNT\\x00x') accepted$",
-     'MOD-8175: WITHCOUNT matched as a prefix'),
     (r"binary: TOPK\.(ADD key I1|INCRBY key I1 1) then TOPK\.(LIST key( WITHCOUNT)?|ADD key I2|INCRBY key I1 10)"
      r" -> \[b'i'", 'MOD-21755: TopK replies truncate items at NUL'),
     (r"variant: (BF\.RESERVE (EXPANSION|NONSCALING)|CF\.RESERVE (BUCKETSIZE|EXPANSION|MAXITERATIONS)"
