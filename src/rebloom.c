@@ -1534,7 +1534,6 @@ static void CFAofRewrite(RedisModuleIO *aof, RedisModuleString *key, void *obj) 
     }
 }
 
-
 #define BAIL(...)                                                                                  \
     do {                                                                                           \
         RedisModule_Log(ctx, "warning", __VA_ARGS__);                                              \
