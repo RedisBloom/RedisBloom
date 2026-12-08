@@ -189,17 +189,17 @@ KNOWN_FAILURES = [
      r" -> \[b'i'", 'MOD-21755: TopK replies truncate items at NUL'),
     (r"variant: (BF\.RESERVE (EXPANSION|NONSCALING)|CF\.RESERVE (BUCKETSIZE|EXPANSION|MAXITERATIONS)"
      r"|TDIGEST\.MERGE (COMPRESSION|OVERRIDE)) -> .* accepted wrote$",
-     'MOD-21794 (no ticket yet): misspelled optional keywords are ignored'),
+     'MOD-22013: misspelled optional keywords are ignored'),
     (r"variant: CMS\.INITBY(DIM|PROB) CELL_SIZE -> 'CELL_SIZE\\x00x' accepted wrote$",
      'MOD-21794 (no ticket yet): CELL_SIZE compared up to the NUL'),
     (r"variant: TOPK\.INCRBY 2 -> '2\\x00x' wrote$",
      'MOD-21794 (no ticket yet): items before a bad increment are applied'),
     (r"drop: (BF\.RESERVE EXPANSION after 100|TDIGEST\.MERGE COMPRESSION after \{a\}td2) accepted wrote$",
-     'MOD-21794 (no ticket yet): a value without its keyword is ignored'),
+     'MOD-22013: a value without its keyword is ignored'),
     (r"invalid: BF\.INSERT \{a\}bf NOCREATE (CAPACITY 100|ERROR 0\.01) ITEMS b accepted wrote$",
      'MOD-21751: NOCREATE with CAPACITY or ERROR is accepted'),
     (r"invalid: CF\.INSERT \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
-     'MOD-21794 (no ticket yet): CF.INSERT accepts NOCREATE with CAPACITY, documented as mutually exclusive'),
+     'MOD-22014: CF.INSERT accepts NOCREATE with CAPACITY, documented as mutually exclusive'),
     (r"invalid: BF\.SCANDUMP \{a\}bf -1 accepted$", 'MOD-21754: a negative cursor ends the dump'),
 ]
 
