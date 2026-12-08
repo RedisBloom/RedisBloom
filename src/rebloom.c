@@ -44,7 +44,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 static RedisModuleType *BFType;
 static RedisModuleType *CFType;
-static int rsStrcasecmp(const RedisModuleString *rs1, const char *s2);
 
 typedef enum { SB_OK = 0, SB_MISSING, SB_EMPTY, SB_MISMATCH } lookupStatus;
 
@@ -367,38 +366,30 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
 
     size_t cur_pos = 2;
     while (cur_pos < argc && items_index < 0) {
-        size_t arglen;
-        const char *argstr = RedisModule_StringPtrLen(argv[cur_pos], &arglen);
-
-        switch (tolower(*argstr)) {
-        case 'i':
+        if (!rsStrcasecmp(argv[cur_pos], "ITEMS")) {
             items_index = ++cur_pos;
-            break;
-
-        case 'e':
+        } else if (!rsStrcasecmp(argv[cur_pos], "ERROR")) {
             if (++cur_pos == argc) {
                 return RedisModule_WrongArity(ctx);
             }
-            if (tolower(*(argstr + 1)) == 'r') { // error rate
-                if (RedisModule_StringToDouble(argv[cur_pos++], &options.error_rate) !=
-                        REDISMODULE_OK ||
-                    !isConfigValid(options.error_rate, rm_config.bf_error_rate)) {
-                    return RedisModule_ReplyWithError(ctx, "Bad error rate");
-                } else if (options.error_rate > BF_ERROR_RATE_CAP) {
-                    options.error_rate = BF_ERROR_RATE_CAP;
-                    RedisModule_Log(ctx, "warning", "Error rate is capped at %f",
-                                    BF_ERROR_RATE_CAP);
-                }
-            } else { // expansion
-                if (RedisModule_StringToLongLong(argv[cur_pos++], &options.expansion) !=
-                        REDISMODULE_OK ||
-                    !isConfigValid(options.expansion, rm_config.bf_expansion_factor)) {
-                    return RedisModule_ReplyWithError(ctx, "Bad expansion");
-                }
+            if (RedisModule_StringToDouble(argv[cur_pos++], &options.error_rate) !=
+                    REDISMODULE_OK ||
+                !isConfigValid(options.error_rate, rm_config.bf_error_rate)) {
+                return RedisModule_ReplyWithError(ctx, "Bad error rate");
+            } else if (options.error_rate > BF_ERROR_RATE_CAP) {
+                options.error_rate = BF_ERROR_RATE_CAP;
+                RedisModule_Log(ctx, "warning", "Error rate is capped at %f", options.error_rate);
             }
-            break;
-
-        case 'c':
+        } else if (!rsStrcasecmp(argv[cur_pos], "EXPANSION")) {
+            if (++cur_pos == argc) {
+                return RedisModule_WrongArity(ctx);
+            }
+            if (RedisModule_StringToLongLong(argv[cur_pos++], &options.expansion) !=
+                    REDISMODULE_OK ||
+                !isConfigValid(options.expansion, rm_config.bf_expansion_factor)) {
+                return RedisModule_ReplyWithError(ctx, "Bad expansion");
+            }
+        } else if (!rsStrcasecmp(argv[cur_pos], "CAPACITY")) {
             if (++cur_pos == argc) {
                 return RedisModule_WrongArity(ctx);
             }
@@ -407,18 +398,13 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
                 !isConfigValid(options.capacity, rm_config.bf_initial_size)) {
                 return RedisModule_ReplyWithError(ctx, "Bad capacity");
             }
-            break;
-
-        case 'n':
-            if (tolower(*(argstr + 2)) == 'c') {
-                options.autocreate = 0;
-            } else {
-                options.nonScaling = BLOOM_OPT_NO_SCALING;
-            }
+        } else if (!rsStrcasecmp(argv[cur_pos], "NOCREATE")) {
+            options.autocreate = 0;
             cur_pos++;
-            break;
-
-        default:
+        } else if (!rsStrcasecmp(argv[cur_pos], "NONSCALING")) {
+            options.nonScaling = BLOOM_OPT_NO_SCALING;
+            cur_pos++;
+        } else {
             return RedisModule_ReplyWithError(ctx, "Unknown argument received");
         }
     }
@@ -810,10 +796,7 @@ static int CFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
     size_t cur_pos = 2;
     int items_pos = -1;
     while (cur_pos < argc && items_pos < 0) {
-        size_t n;
-        const char *argstr = RedisModule_StringPtrLen(argv[cur_pos], &n);
-        switch (tolower(*argstr)) {
-        case 'c':
+        if (!rsStrcasecmp(argv[cur_pos], "CAPACITY")) {
             if (++cur_pos == argc) {
                 return RedisModule_WrongArity(ctx);
             }
@@ -826,16 +809,13 @@ static int CFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
                     ctx, "Capacity must be in the range [%s * 2, %lld]",
                     RM_ConfigOptionToString(cf_bucket_size), rm_config.cf_initial_size.max);
             }
-            break;
-        case 'i':
+        } else if (!rsStrcasecmp(argv[cur_pos], "ITEMS")) {
             // Begin item list
             items_pos = ++cur_pos;
-            break;
-        case 'n':
+        } else if (!rsStrcasecmp(argv[cur_pos], "NOCREATE")) {
             options.autocreate = 0;
             cur_pos++;
-            break;
-        default:
+        } else {
             return RedisModule_ReplyWithError(ctx, "Unknown argument received");
         }
     }
@@ -1552,16 +1532,6 @@ static void CFAofRewrite(RedisModuleIO *aof, RedisModuleString *key, void *obj) 
     while ((chunk = CF_GetEncodedChunk(cf, &pos, &nchunk, MAX_SCANDUMP_SIZE))) {
         RedisModule_EmitAOF(aof, "CF.LOADCHUNK", "slb", key, pos, chunk, nchunk);
     }
-}
-
-static int rsStrcasecmp(const RedisModuleString *rs1, const char *s2) {
-    size_t n1 = strlen(s2);
-    size_t n2;
-    const char *s1 = RedisModule_StringPtrLen(rs1, &n2);
-    if (n1 != n2) {
-        return -1;
-    }
-    return strncasecmp(s1, s2, n1);
 }
 
 #define BAIL(...)                                                                                  \

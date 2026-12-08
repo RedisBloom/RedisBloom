@@ -277,9 +277,7 @@ static int TopK_List_Cmd(RedisModuleCtx *ctx, RedisModuleString **argv, int argc
 
     bool withCount = 0;
     if (argc == 3) {
-        size_t len;
-        const char *countStr = RedisModule_StringPtrLen(argv[2], &len);
-        if (strncasecmp(countStr, "WITHCOUNT", len) == 0) {
+        if (!rsStrcasecmp(argv[2], "WITHCOUNT")) {
             withCount = 1;
         } else {
             return RedisModule_ReplyWithError(ctx, "WITHCOUNT keyword expected");
