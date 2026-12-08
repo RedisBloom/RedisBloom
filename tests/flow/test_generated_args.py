@@ -322,8 +322,13 @@ class testGeneratedArgs:
         self._check(failures, prefix)
 
     def test_keyword_variants(self):
-        self._mutations('variant:', lambda argv: ((f'{token} -> {bad!r}', argv[:pos] + [bad] + argv[pos + 1:])
-                                                  for pos, token in enumerate(argv[1:], 1) for bad in _variants(token)))
+        # A token that appears twice in a command is named with the token before it.
+        def variants(argv):
+            for pos, token in enumerate(argv[1:], 1):
+                where = f'{token} after {argv[pos - 1]}' if argv.count(token) > 1 else token
+                for bad in _variants(token):
+                    yield f'{where} -> {bad!r}', argv[:pos] + [bad] + argv[pos + 1:]
+        self._mutations('variant:', variants)
 
     def test_dropped_tokens(self):
         self._mutations('drop:', _drops)
