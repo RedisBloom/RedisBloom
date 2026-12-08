@@ -421,7 +421,8 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
     }
 
     if (!options.autocreate && has_creation_options) {
-        return RedisModule_ReplyWithError(ctx, "ERR NOCREATE cannot be combined with CAPACITY or ERROR");
+        return RedisModule_ReplyWithError(ctx,
+                                          "ERR NOCREATE cannot be combined with CAPACITY or ERROR");
     }
 
     return bfInsertCommon(ctx, argv[1], argv + items_index, argc - items_index, &options);
