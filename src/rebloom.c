@@ -358,6 +358,7 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
         .nonScaling = rm_config.bf_expansion_factor.value == 0 ? BLOOM_OPT_NO_SCALING : 0,
     };
     int items_index = -1;
+    bool has_creation_options = false;
 
     // Scan the arguments
     if (argc < 4) {
@@ -369,6 +370,7 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
         if (!rsStrcasecmp(argv[cur_pos], "ITEMS")) {
             items_index = ++cur_pos;
         } else if (!rsStrcasecmp(argv[cur_pos], "ERROR")) {
+            has_creation_options = true;
             if (++cur_pos == argc) {
                 return RedisModule_WrongArity(ctx);
             }
@@ -390,6 +392,7 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
                 return RedisModule_ReplyWithError(ctx, "Bad expansion");
             }
         } else if (!rsStrcasecmp(argv[cur_pos], "CAPACITY")) {
+            has_creation_options = true;
             if (++cur_pos == argc) {
                 return RedisModule_WrongArity(ctx);
             }
@@ -415,6 +418,11 @@ static int BFInsert_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv, 
 
     if (items_index < 0 || items_index == argc) {
         return RedisModule_WrongArity(ctx);
+    }
+
+    if (!options.autocreate && has_creation_options) {
+        return RedisModule_ReplyWithError(ctx,
+                                          "ERR NOCREATE cannot be combined with CAPACITY or ERROR");
     }
 
     return bfInsertCommon(ctx, argv[1], argv + items_index, argc - items_index, &options);
