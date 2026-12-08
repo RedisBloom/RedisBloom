@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Fail on argument-handling patterns that caused repeat bugs (MOD-21794).
+
+Each pattern below has shipped at least one bug in RedisTimeSeries or RedisBloom:
+
+  arg-index      RMUtil_ArgIndex/RMUtil_ArgExists search the whole argument list, so a label
+                 name or value equal to a keyword is taken as that keyword.
+  first-letter   Dispatch on the first character of an argument (tolower(*arg)), so any word
+                 with that first letter is accepted as the keyword.
+  strcmp         strcmp/strcasecmp/strncasecmp/strncmp on an argument stops at the first NUL,
+                 and the n-variants accept prefixes when n is the argument length.
+  reply-cstring  RedisModule_ReplyWithCString with a non-literal truncates user data at NUL.
+  format-s       "%s" formatting of user data truncates it at NUL.
+
+Every current use is listed in sbin/arg_patterns_allowlist.txt with a reason. The check
+fails when a new use appears, and when an allowlisted use is gone (delete its entry).
+Run with --list to print the current uses in allowlist format.
+
+Limit: matching is per line, so a call split across lines is seen only on the line that
+carries the pattern (for reply-cstring, the line that has the second argument).
+"""
+import collections
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ALLOWLIST = ROOT / "sbin" / "arg_patterns_allowlist.txt"
+SOURCES = ("src/**/*.c", "src/**/*.h")
+EXCLUDE = ("src/fast_double_parser_c/",)  # vendored code
+
+PATTERNS = {
+    "arg-index": re.compile(r"\bRMUtil_Arg(Index|Exists)\s*\("),
+    "first-letter": re.compile(r"\bto(lower|upper)\s*\(\s*(\*|\w+\s*\[\s*0\s*\])"),
+    "strcmp": re.compile(r"\b(strcmp|strcasecmp|strncasecmp|strncmp)\s*\("),
+    "reply-cstring": re.compile(r"\bRedisModule_ReplyWithCString\s*\([^,]*,\s*[^\"\s]"),
+    "format-s": re.compile(r"%s"),
+}
+
+
+def normalize(line):
+    return " ".join(line.split())
+
+
+def scan():
+    hits = []  # (pattern, path, code, lineno)
+    files = sorted({p for glob in SOURCES for p in ROOT.glob(glob)})
+    for path in files:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel.startswith(EXCLUDE):
+            continue
+        for lineno, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            if line.lstrip().startswith(("//", "/*", "*")):
+                continue
+            for name, regex in PATTERNS.items():
+                if regex.search(line):
+                    hits.append((name, rel, normalize(line), lineno))
+    return hits
+
+
+def load_allowlist():
+    entries = collections.Counter()
+    for raw in ALLOWLIST.read_text().splitlines():
+        if not raw.strip() or raw.startswith("#"):
+            continue
+        parts = [p.strip() for p in raw.split(" | ", 2)]
+        if len(parts) != 3 or parts[0] not in PATTERNS:
+            sys.exit(f"{ALLOWLIST.name}: malformed entry: {raw}")
+        entries[tuple(parts)] += 1
+    return entries
+
+
+def entry(pattern, path, code):
+    return f"{pattern} | {path} | {code}"
+
+
+def main():
+    hits = scan()
+    if "--list" in sys.argv[1:]:
+        for pattern, path, code, _ in hits:
+            print(entry(pattern, path, code))
+        return 0
+
+    budget = load_allowlist()
+    failed = 0
+    for pattern, path, code, lineno in hits:
+        key = (pattern, path, code)
+        if budget[key] > 0:
+            budget[key] -= 1
+        else:
+            failed += 1
+            print(f"{path}:{lineno}: new {pattern} use: {code}")
+    for key in (+budget).elements():
+        failed += 1
+        print(f"{ALLOWLIST.name}: stale entry, delete it: {entry(*key)}")
+
+    if failed:
+        print(
+            f"\n{failed} problem(s). Parse arguments as whole, length-aware tokens in option "
+            f"positions only, and reply with RedisModule_ReplyWithStringBuffer or the original "
+            f"RedisModuleString. If a new use is justified, add its line to "
+            f"sbin/{ALLOWLIST.name} under a reason. See {pathlib.Path(__file__).name} for the "
+            f"patterns."
+        )
+        return 1
+    print(f"OK: {len(hits)} allowlisted uses, no new ones.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
