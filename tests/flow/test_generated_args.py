@@ -1,10 +1,14 @@
 """Argument-handling tests generated from commands.json (MOD-21794).
 
-The per-ticket regression tests pin single cases. These cover two bug classes for every
+The per-ticket regression tests pin single cases. These cover three bug classes for every
 command and keyword that commands.json documents:
 
 * Keyword variants. A misspelled, truncated, extended, empty or NUL-suffixed keyword, and a
   NUL-suffixed number, must return an error and leave the keyspace unchanged.
+* Dropped tokens. Leaving out one token, other than an optional flag or one item of a list,
+  must return an error and leave the keyspace unchanged, so a keyword without its value is
+  rejected. INVALID adds option conflicts and out-of-range numbers, which commands.json
+  cannot describe.
 * Binary data. Items with NUL and non-UTF-8 bytes must come back byte-for-byte in every
   reply, and must not match an item that only shares their prefix up to the NUL.
 
@@ -32,6 +36,21 @@ def _walk(args):
 
 def _keywords(cmd):
     return {a['token'].upper() for a in _walk(COMMANDS[cmd].get('arguments', [])) if 'token' in a}
+
+
+def _flags(cmd):
+    # Keywords that can be left out on their own: optional flags, and the choices of an optional
+    # oneof that has no keyword of its own (BF.INFO CAPACITY | SIZE | ...).
+    out = set()
+
+    def visit(args, in_optional_oneof):
+        for arg in args:
+            if arg['type'] == 'pure-token' and (arg.get('optional') or in_optional_oneof):
+                out.add(arg['token'].upper())
+            bare = arg['type'] == 'oneof' and arg.get('optional', False) and 'token' not in arg
+            visit(arg.get('arguments', []), bare)
+    visit(COMMANDS[cmd].get('arguments', []), False)
+    return out
 
 
 KEYWORDS = set().union(*map(_keywords, COMMANDS))
@@ -109,6 +128,26 @@ EXAMPLES = [
     (SETUP, ['TDIGEST.INFO', G]),
 ]
 
+# (setup, command) pairs that must return an error and leave the keyspace unchanged: option
+# conflicts and out-of-range numbers.
+INVALID = [
+    *((SETUP, ['BF.INSERT', B, 'NOCREATE', *opt, 'ITEMS', 'b']) for opt in (['CAPACITY', 100], ['ERROR', 0.01])),
+    (SETUP, ['CF.INSERT', C, 'NOCREATE', 'CAPACITY', 100, 'ITEMS', 'b']),
+    (SETUP, ['BF.RESERVE', N, 0.01, 100, 'NONSCALING', 'EXPANSION', 2]),
+    *((SETUP, ['BF.RESERVE', N, *opt]) for opt in ([0, 100], [1, 100], [-0.1, 100], [0.01, 0])),
+    (SETUP, ['BF.SCANDUMP', B, -1]),
+    *((SETUP, ['CF.RESERVE', N, *opt]) for opt in ([0], [100, 'BUCKETSIZE', 0], [100, 'MAXITERATIONS', 0])),
+    *((SETUP, ['CMS.INITBYDIM', N, *opt]) for opt in ([0, 5], [100, 0])),
+    *((SETUP, ['CMS.INITBYPROB', N, *opt]) for opt in ([0, 0.01], [1, 0.01], [0.01, 0], [0.01, 1])),
+    (SETUP, ['CMS.MERGE', M2, 0, M]),
+    *((SETUP, ['TOPK.RESERVE', N, *opt]) for opt in ([0], [3, 50, 5, 1.5])),
+    (SETUP, ['TDIGEST.CREATE', N, 'COMPRESSION', 0]),
+    (SETUP, ['TDIGEST.MERGE', N, 0, G]),
+    (SETUP, ['TDIGEST.QUANTILE', G, 1.5]),
+    (SETUP, ['TDIGEST.BYRANK', G, -1]),
+    (SETUP, ['TDIGEST.TRIMMED_MEAN', G, 0.9, 0.1]),
+]
+
 # Binary items: NUL plus a non-UTF-8 byte. I2 shares I1's prefix up to the NUL, and I0 is
 # that prefix, so code that handles items as C strings sees all three as equal.
 I1, I2, I0 = b'i\x00\xff1', b'i\x00\xff2', b'i'
@@ -126,12 +165,14 @@ BINARY = {
     'cms': ([['CMS.INITBYDIM', N, 2000, 5]],
             [['CMS.INCRBY', N, I1, 5]],
             [(['CMS.QUERY', N, I1, I2, I0], [5, 0, 0])]),
-    # k=1, so raising I2 above I1 expels I1, and the expelled-item reply must carry it intact.
+    # k=1, and an item that reaches the count of the listed one expels it. The expelled-item
+    # reply of TOPK.ADD and TOPK.INCRBY must carry it intact.
     'topk': ([['TOPK.RESERVE', N, 1, 50, 5, 0.9]],
              [['TOPK.ADD', N, I1], ['TOPK.INCRBY', N, I1, 1]],
              [(['TOPK.LIST', N], [I1]), (['TOPK.LIST', N, 'WITHCOUNT'], [I1, 1]),
               (['TOPK.QUERY', N, I1, I2, I0], [1, 0, 0]), (['TOPK.COUNT', N, I1, I2, I0], [1, 0, 0]),
-              (['TOPK.INCRBY', N, I2, 10], [I1]), (['TOPK.LIST', N], [I2])]),
+              (['TOPK.ADD', N, I2], [I1]), (['TOPK.LIST', N], [I2]),
+              (['TOPK.INCRBY', N, I1, 10], [I2]), (['TOPK.LIST', N], [I1])]),
 }
 
 # (regex over the failure id, reason). Every failure must match a rule, and every rule must
@@ -144,8 +185,8 @@ KNOWN_FAILURES = [
      'MOD-21753: keyword matched by its first letter'),
     (r"variant: TOPK\.LIST WITHCOUNT -> ('WITHCOUN'|''|'WITHCOUNT\\x00x') accepted$",
      'MOD-8175: WITHCOUNT matched as a prefix'),
-    (r"binary: TOPK\.(ADD key I1|INCRBY key I1 1) then TOPK\.(LIST key( WITHCOUNT)?|INCRBY key I2 10) -> \[b'i'",
-     'MOD-21755: TopK replies truncate items at NUL'),
+    (r"binary: TOPK\.(ADD key I1|INCRBY key I1 1) then TOPK\.(LIST key( WITHCOUNT)?|ADD key I2|INCRBY key I1 10)"
+     r" -> \[b'i'", 'MOD-21755: TopK replies truncate items at NUL'),
     (r"variant: (BF\.RESERVE (EXPANSION|NONSCALING)|CF\.RESERVE (BUCKETSIZE|EXPANSION|MAXITERATIONS)"
      r"|TDIGEST\.MERGE (COMPRESSION|OVERRIDE)) -> .* accepted wrote$",
      'MOD-21794 (no ticket yet): misspelled optional keywords are ignored'),
@@ -153,6 +194,13 @@ KNOWN_FAILURES = [
      'MOD-21794 (no ticket yet): CELL_SIZE compared up to the NUL'),
     (r"variant: TOPK\.INCRBY 2 -> '2\\x00x' wrote$",
      'MOD-21794 (no ticket yet): items before a bad increment are applied'),
+    (r"drop: (BF\.RESERVE EXPANSION after 100|TDIGEST\.MERGE COMPRESSION after \{a\}td2) accepted wrote$",
+     'MOD-21794 (no ticket yet): a value without its keyword is ignored'),
+    (r"invalid: BF\.INSERT \{a\}bf NOCREATE (CAPACITY 100|ERROR 0\.01) ITEMS b accepted wrote$",
+     'MOD-21751: NOCREATE with CAPACITY or ERROR is accepted'),
+    (r"invalid: CF\.INSERT \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
+     'MOD-21794 (no ticket yet): CF.INSERT accepts NOCREATE with CAPACITY, documented as mutually exclusive'),
+    (r"invalid: BF\.SCANDUMP \{a\}bf -1 accepted$", 'MOD-21754: a negative cursor ends the dump'),
 ]
 
 
@@ -166,8 +214,38 @@ def _variants(token):
     return []
 
 
+def _is_key(token):
+    return isinstance(token, str) and token.startswith('{a}')
+
+
 def _keys(cmds):
-    return sorted({t for c in cmds for t in c if isinstance(t, str) and t.startswith('{a}')})
+    return sorted({t for c in cmds for t in c if _is_key(t)})
+
+
+def _show(token):
+    return '<chunk>' if isinstance(token, bytes) else str(token)
+
+
+# Commands where every token after the key is one item of a list, so a drop leaves a valid command.
+VALID_DROPS = re.compile(r'(BF\.MADD|BF\.MEXISTS|CF\.MEXISTS|CMS\.QUERY|TOPK\.(ADD|QUERY|COUNT)'
+                         r'|TDIGEST\.(ADD|QUANTILE|CDF|RANK|REVRANK|BYRANK|BYREVRANK)) ')
+
+
+def _drops(argv):
+    # Each token after the last key, other than an optional flag, left out in turn. Tokens up
+    # to the last key stay, so every command still names only {a} keys and runs the same way
+    # on a cluster.
+    flags = _flags(argv[0])
+    first = max([i for i, t in enumerate(argv) if _is_key(t)], default=0) + 1
+    for pos in range(first, len(argv)):
+        what = f'{_show(argv[pos])} after {_show(argv[pos - 1])}'
+        flag = isinstance(argv[pos], str) and argv[pos].upper() in flags
+        if not flag and not VALID_DROPS.match(f'{argv[0]} {what}'):
+            yield what, argv[:pos] + argv[pos + 1:]
+
+
+def _outcome(err, changed):
+    return (' accepted' if not err else '') + (' wrote' if changed else '')
 
 
 class testGeneratedArgs:
@@ -227,7 +305,8 @@ class testGeneratedArgs:
         covered = {c[0] for _, writers, reads in BINARY.values() for c in writers + [r for r, _ in reads]}
         self.env.assertEqual(sorted(set(ITEM_COMMANDS) - covered), [], message='item commands missing from BINARY')
 
-    def test_keyword_variants(self):
+    def _mutations(self, prefix, mutate):
+        # Run every mutation of every example. Each must return an error and leave the keyspace unchanged.
         failures = set()
         for setup, example in EXAMPLES:
             self._reset(setup)
@@ -239,16 +318,33 @@ class testGeneratedArgs:
             keys = _keys(setup + [argv])
             self._reset(setup)
             before = self._snapshot(keys)
-            for pos, token in enumerate(argv[1:], 1):
-                for bad in _variants(token):
-                    err, reply = self._run(argv[:pos] + [bad] + argv[pos + 1:])
-                    changed = self._snapshot(keys) != before
-                    if not err or changed:
-                        failures.add(f'variant: {argv[0]} {token} -> {bad!r}'
-                                     + (' accepted' if not err else '') + (' wrote' if changed else ''))
-                    if changed:
-                        self._reset(setup)
-        self._check(failures, 'variant:')
+            for what, bad in mutate(argv):
+                err, reply = self._run(bad)
+                changed = self._snapshot(keys) != before
+                if not err or changed:
+                    failures.add(f'{prefix} {argv[0]} {what}' + _outcome(err, changed))
+                if changed:
+                    self._reset(setup)
+        self._check(failures, prefix)
+
+    def test_keyword_variants(self):
+        self._mutations('variant:', lambda argv: ((f'{token} -> {bad!r}', argv[:pos] + [bad] + argv[pos + 1:])
+                                                  for pos, token in enumerate(argv[1:], 1) for bad in _variants(token)))
+
+    def test_dropped_tokens(self):
+        self._mutations('drop:', _drops)
+
+    def test_invalid_commands(self):
+        failures = set()
+        for setup, argv in INVALID:
+            keys = _keys(setup + [argv])
+            self._reset(setup)
+            before = self._snapshot(keys)
+            err, reply = self._run(argv)
+            changed = self._snapshot(keys) != before
+            if not err or changed:
+                failures.add(f'invalid: {" ".join(map(str, argv))}' + _outcome(err, changed))
+        self._check(failures, 'invalid:')
 
     def test_binary_data(self):
         failures = set()
