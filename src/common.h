@@ -18,9 +18,21 @@
 #endif
 
 #include "redismodule.h"
+#include <string.h>
+#include <strings.h>
 #if defined(DEBUG) || !defined(NDEBUG)
 #include "readies/cetara/diag/gdb.h"
 #endif
+
+static inline int rsStrcasecmp(const RedisModuleString *rs1, const char *s2) {
+    size_t n1 = strlen(s2);
+    size_t n2;
+    const char *s1 = RedisModule_StringPtrLen(rs1, &n2);
+    if (n1 != n2) {
+        return -1;
+    }
+    return strncasecmp(s1, s2, n1);
+}
 
 static inline void *defragPtr(RedisModuleDefragCtx *ctx, void *ptr) {
     void *tmp = RedisModule_DefragAlloc(ctx, ptr);
