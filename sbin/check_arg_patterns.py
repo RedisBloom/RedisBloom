@@ -16,9 +16,8 @@ Every current use is listed in sbin/arg_patterns_allowlist.txt with a reason. Th
 fails when a new use appears, and when an allowlisted use is gone (delete its entry).
 Run with --list to print the current uses in allowlist format.
 
-Comments are ignored, string literals are kept. Limit: matching is per line, so a call
-split across lines is seen only on the line that carries the pattern (for reply-cstring, the
-line that has the second argument).
+Comments are ignored, string literals are kept. Matching is per line, except for
+reply-cstring, which also matches a call split across lines; its entry joins those lines.
 """
 import collections
 import pathlib
@@ -34,7 +33,7 @@ PATTERNS = {
     "arg-index": re.compile(r"\bRMUtil_Arg(Index|Exists)\s*\("),
     "first-letter": re.compile(r"\bto(lower|upper)\s*\(\s*(\*|\w+\s*\[\s*0\s*\])"),
     "strcmp": re.compile(r"\b(strcmp|strcasecmp|strncasecmp|strncmp)\s*\("),
-    "reply-cstring": re.compile(r"\bRedisModule_ReplyWithCString\s*\([^,]*,\s*[^\"\s]"),
+    "reply-cstring": re.compile(r"\bRedisModule_ReplyWithCString\s*\([^,]*,\s*[^\"\s]"),  # may span lines
     "format-s": re.compile(r"%s"),
 }
 
@@ -63,11 +62,20 @@ def scan():
         if rel.startswith(EXCLUDE):
             continue
         text = path.read_text(errors="replace")
-        lines = zip(text.split("\n"), blank_comments(text).split("\n"))
-        for lineno, (line, code) in enumerate(lines, 1):
-            for name, regex in PATTERNS.items():
-                if regex.search(code):
-                    hits.append((name, rel, normalize(line), lineno))
+        hits += find(rel, text)
+    return hits
+
+
+def find(rel, text):
+    hits = []
+    lines, code = text.split("\n"), blank_comments(text)
+    for lineno, line in enumerate(code.split("\n"), 1):
+        for name, regex in PATTERNS.items():
+            if name != "reply-cstring" and regex.search(line):
+                hits.append((name, rel, normalize(lines[lineno - 1]), lineno))
+    for m in PATTERNS["reply-cstring"].finditer(code):
+        first, last = code.count("\n", 0, m.start()), code.count("\n", 0, m.end() - 1)
+        hits.append(("reply-cstring", rel, normalize(" ".join(lines[first:last + 1])), first + 1))
     return hits
 
 
@@ -93,6 +101,8 @@ def selftest():
     assert out.count("\n") == src.count("\n")
     assert "strcmp(x)" not in out and "strcmp(\n" not in out
     assert "*p = strcmp(a, b);" in out and '"// %s"' in out
+    split = find("t.c", 'RedisModule_ReplyWithCString(\n    ctx, name);\nRedisModule_ReplyWithCString(ctx, "ok");\n')
+    assert split == [("reply-cstring", "t.c", "RedisModule_ReplyWithCString( ctx, name);", 1)], split
 
 
 def main():
