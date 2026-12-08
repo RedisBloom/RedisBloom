@@ -30,6 +30,9 @@ strcmp | src/rm_topk.c | if (strncasecmp(countStr, "WITHCOUNT", len) == 0) {
 reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, heapList[i].item);
 
 ## module configuration (MODULE LOAD arguments and CONFIG SET values), not command arguments
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Invalid value for `%s`", name);
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Value for `%s` must be in the range (%f, %f)",
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Invalid value for `%s`", name);
 format-s | src/config.c | RedisModule_CreateStringPrintf(NULL, "Value for `%s` must be in the range [%lld, %lld]",
 format-s | src/config.c | RedisModule_Log(ctx, "warning", "Failed to register config option `%s`", name); \
 format-s | src/rebloom.c | long long: "Setting '%s' to %lld", \

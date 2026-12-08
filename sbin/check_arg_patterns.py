@@ -16,8 +16,9 @@ Every current use is listed in sbin/arg_patterns_allowlist.txt with a reason. Th
 fails when a new use appears, and when an allowlisted use is gone (delete its entry).
 Run with --list to print the current uses in allowlist format.
 
-Limit: matching is per line, so a call split across lines is seen only on the line that
-carries the pattern (for reply-cstring, the line that has the second argument).
+Comments are ignored, string literals are kept. Limit: matching is per line, so a call
+split across lines is seen only on the line that carries the pattern (for reply-cstring, the
+line that has the second argument).
 """
 import collections
 import pathlib
@@ -38,6 +39,18 @@ PATTERNS = {
 }
 
 
+# String and char literals are matched so that comment markers inside them are kept.
+TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def blank_comments(text):
+    """Replace comments with spaces, keeping newlines so line numbers stay the same."""
+    def blank(m):
+        tok = m.group()
+        return tok if tok[0] in "\"'" else re.sub(r"[^\n]", " ", tok)
+    return TOKENS.sub(blank, text)
+
+
 def normalize(line):
     return " ".join(line.split())
 
@@ -49,11 +62,11 @@ def scan():
         rel = path.relative_to(ROOT).as_posix()
         if rel.startswith(EXCLUDE):
             continue
-        for lineno, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
-            if line.lstrip().startswith(("//", "/*", "*")):
-                continue
+        text = path.read_text(errors="replace")
+        lines = zip(text.split("\n"), blank_comments(text).split("\n"))
+        for lineno, (line, code) in enumerate(lines, 1):
             for name, regex in PATTERNS.items():
-                if regex.search(line):
+                if regex.search(code):
                     hits.append((name, rel, normalize(line), lineno))
     return hits
 
@@ -74,7 +87,16 @@ def entry(pattern, path, code):
     return f"{pattern} | {path} | {code}"
 
 
+def selftest():
+    src = 'a(); // strcmp(x)\n/* strcmp(\n * y) */ *p = strcmp(a, b);\nf("// %s", s); c = \'"\';\n'
+    out = blank_comments(src)
+    assert out.count("\n") == src.count("\n")
+    assert "strcmp(x)" not in out and "strcmp(\n" not in out
+    assert "*p = strcmp(a, b);" in out and '"// %s"' in out
+
+
 def main():
+    selftest()
     hits = scan()
     if "--list" in sys.argv[1:]:
         for pattern, path, code, _ in hits:
