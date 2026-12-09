@@ -31,7 +31,10 @@ EXCLUDE = ("src/fast_double_parser_c/",)  # vendored code
 
 PATTERNS = {
     "arg-index": re.compile(r"\bRMUtil_Arg(Index|Exists)\s*\("),
-    "first-letter": re.compile(r"\bto(lower|upper)\s*\(\s*(\*|\w+\s*\[\s*0\s*\])"),
+    # tolower(*arg), tolower(arg[0]), tolower(argv[i][0]), optionally cast to (unsigned) char.
+    "first-letter": re.compile(
+        r"\bto(lower|upper)\s*\(\s*(\(\s*(unsigned\s+)?char\s*\)\s*)?(\*|[\w.>-]+\s*(\[[^\]]*\]\s*)*\[\s*0\s*\])"
+    ),
     "strcmp": re.compile(r"\b(strcmp|strcasecmp|strncasecmp|strncmp)\s*\("),
     "reply-cstring": re.compile(r"\bRedisModule_ReplyWithCString\s*\([^,]*,\s*[^\"\s]"),  # may span lines
     "format-s": re.compile(r"%s"),
@@ -103,6 +106,12 @@ def selftest():
     assert "*p = strcmp(a, b);" in out and '"// %s"' in out
     split = find("t.c", 'RedisModule_ReplyWithCString(\n    ctx, name);\nRedisModule_ReplyWithCString(ctx, "ok");\n')
     assert split == [("reply-cstring", "t.c", "RedisModule_ReplyWithCString( ctx, name);", 1)], split
+    first = PATTERNS["first-letter"]
+    for use in ("tolower(*arg)", "tolower(arg[0])", "tolower((unsigned char)*arg)", "toupper(argv[i][0])",
+                "tolower( (char) p->s[0])"):
+        assert first.search(use), use
+    for other in ("tolower(s[i])", "tolower(cmd[len - 1])"):
+        assert not first.search(other), other
 
 
 def main():
