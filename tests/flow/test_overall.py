@@ -214,6 +214,25 @@ class testRedisBloom():
             ['size:3', 'bytes:98880 bits:791040 hashes:11 hashwidth:64 capacity:50000 size:3 ratio:0.0005'],
             [x for x in env.cmd('bf.debug', 'missingFilter')])
 
+    def test_insert_nocreate_conflicts(self):
+        env = self.env
+        for existing in (False, True):
+            env.cmd('DEL', 'filter')
+            if existing:
+                env.cmd('BF.ADD', 'filter', 'original')
+            before = env.cmd('BF.INFO', 'filter') if existing else None
+            for options in (['CAPACITY', 100], ['ERROR', 0.01],
+                            ['CAPACITY', 100, 'ERROR', 0.01]):
+                for args in (['NOCREATE'] + options, options + ['NOCREATE']):
+                    env.expect('BF.INSERT', 'filter', *args, 'ITEMS', 'new').error().contains(
+                        'NOCREATE cannot be combined with CAPACITY or ERROR')
+                    if existing:
+                        env.assertEqual(env.cmd('BF.INFO', 'filter'), before)
+                        env.assertEqual(env.cmd('BF.CARD', 'filter'), 1)
+                        env.assertEqual(env.cmd('BF.EXISTS', 'filter', 'new'), 0)
+                    else:
+                        env.assertEqual(env.cmd('EXISTS', 'filter'), 0)
+
     def test_mem_usage(self):
         env = self.env
         env.cmd('FLUSHALL')
