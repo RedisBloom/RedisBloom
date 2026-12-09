@@ -190,8 +190,6 @@ KNOWN_FAILURES = [
      'MOD-21794 (no ticket yet): items before a bad increment are applied'),
     (r"drop: (BF\.RESERVE EXPANSION after 100|TDIGEST\.MERGE COMPRESSION after \{a\}td2) accepted wrote$",
      'MOD-22013: a value without its keyword is ignored'),
-    (r"invalid: BF\.INSERT \{a\}bf NOCREATE (CAPACITY 100|ERROR 0\.01) ITEMS b accepted wrote$",
-     'MOD-21751: NOCREATE with CAPACITY or ERROR is accepted'),
     (r"invalid: CF\.INSERT(NX)? \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
      'MOD-22014: CF.INSERT and CF.INSERTNX accept NOCREATE with CAPACITY, documented as mutually exclusive'),
     (r"invalid: BF\.SCANDUMP \{a\}bf -1 accepted$", 'MOD-21754: a negative cursor ends the dump'),
