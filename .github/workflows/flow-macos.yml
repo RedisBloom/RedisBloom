@@ -133,7 +133,12 @@ jobs:
           async: true
       - name: Install prerequisites
         run: |
-          brew install make coreutils autoconf automake pyenv-virtualenv libtool
+          # Retry transient download failures (e.g. DNS for ghcr.io); curl's own retries span only seconds.
+          for attempt in 1 2 3; do
+            brew install make coreutils autoconf automake pyenv-virtualenv libtool && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep "$((attempt * 30))"
+          done
       - name: Full checkout
         uses: actions/checkout@v5
         with:
