@@ -674,19 +674,6 @@ static int cfInsertCommon(RedisModuleCtx *ctx, RedisModuleString *keystr, RedisM
         return RedisModule_ReplyWithError(ctx, statusStrerror(status));
     }
 
-    if (cf->numFilters >= rm_config.cf_max_expansions.value) {
-        // Ensure that adding new elements does not cause heavy expansion.
-        // We might want to find a way to better distinguish legitimate from malicious
-        // additions.
-        // The autocreate above is a real keyspace mutation; replicate it even though
-        // this guard stops us short of the ReplicateVerbatim() call at the end of
-        // this function.
-        if (autocreated) {
-            RedisModule_ReplicateVerbatim(ctx);
-        }
-        return RedisModule_ReplyWithError(ctx, "Maximum expansions reached");
-    }
-
     // See if we can add the element
     if (options->is_multi) {
         RedisModule_ReplyWithArray(ctx, nitems);
@@ -697,8 +684,11 @@ static int cfInsertCommon(RedisModuleCtx *ctx, RedisModuleString *keystr, RedisM
         const char *elem = RedisModule_StringPtrLen(items[ii], &elemlen);
         CuckooHash hash = CUCKOO_GEN_HASH(elem, elemlen);
         CuckooInsertStatus insStatus;
-        if (options->is_nx) {
-            insStatus = CuckooFilter_InsertUnique(cf, hash);
+        if (options->is_nx && CuckooFilter_Check(cf, hash)) {
+            insStatus = CuckooInsert_Exists;
+        } else if (cf->numFilters >= rm_config.cf_max_expansions.value) {
+            RedisModule_ReplyWithError(ctx, "Maximum expansions reached");
+            continue;
         } else {
             insStatus = CuckooFilter_Insert(cf, hash);
         }
