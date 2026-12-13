@@ -1,0 +1,55 @@
+# Allowlist for sbin/check_arg_patterns.py (MOD-21794).
+#
+# Entry format: <pattern> | <file> | <source line, whitespace collapsed>
+# A "## " line gives the reason for the entries below it, up to the next "## " line.
+# Entries match by content, not line number, so moving code does not break the check;
+# editing an allowlisted line does, and the edited line needs a fresh look.
+#
+# The "pending" section is the starting baseline: argument parsing that the shared
+# argument helper (MOD-21794 item 2) replaces. Delete entries as that work lands.
+# Do not add new entries to it.
+
+## pending: command argument parsing and replies to move to the shared argument helper (MOD-21794 item 2)
+arg-index | src/rebloom.c | int ex_loc = RMUtil_ArgIndex("NONSCALING", argv, argc);
+arg-index | src/rebloom.c | ex_loc = RMUtil_ArgIndex("EXPANSION", argv, argc);
+arg-index | src/rebloom.c | int mi_loc = RMUtil_ArgIndex("MAXITERATIONS", argv, argc);
+arg-index | src/rebloom.c | int bs_loc = RMUtil_ArgIndex("BUCKETSIZE", argv, argc);
+arg-index | src/rebloom.c | int ex_loc = RMUtil_ArgIndex("EXPANSION", argv, argc);
+strcmp | src/rm_cms.c | if (strcasecmp(token, "CELL_SIZE") != 0) {
+arg-index | src/rm_cms.c | int pos = RMUtil_ArgIndex("WEIGHTS", argv, argc);
+arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSION", argv + 2, argc - 2);
+arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSION", argv + start_remaining_args,
+arg-index | src/rm_tdigest.c | RMUtil_ArgIndex("OVERRIDE", argv + start_remaining_args, argc - start_remaining_args);
+reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
+reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
+reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, heapList[i].item);
+
+## module configuration (MODULE LOAD arguments and CONFIG SET values), not command arguments
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Invalid value for `%s`", name);
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Value for `%s` must be in the range (%f, %f)",
+format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Invalid value for `%s`", name);
+format-s | src/config.c | RedisModule_CreateStringPrintf(NULL, "Value for `%s` must be in the range [%lld, %lld]",
+format-s | src/config.c | RedisModule_Log(ctx, "warning", "Failed to register config option `%s`", name); \
+format-s | src/rebloom.c | long long: "Setting '%s' to %lld", \
+format-s | src/rebloom.c | double: "Setting '%s' to %f")
+format-s | src/rebloom.c | long long: "'%s' must be in the range [%lld, %lld]", \
+format-s | src/rebloom.c | double: "'%s' must be in the range (%f, %f)")
+format-s | src/rebloom.c | BAIL("Invalid argument for '%s'", RM_ConfigOptionToString(config)); \
+format-s | src/rebloom.c | "' configuration is deprecated. Please use '%s' instead", \
+format-s | src/rebloom.c | RedisModule_Log(ctx, "warning", "%s is capped at %f",
+
+## whole-token compare: the length is checked first, so no prefix match and no NUL truncation
+strcmp | src/config.h | return strncasecmp(str, name, len);
+strcmp | src/common.h | return strncasecmp(s1, s2, n1);
+
+## compares or formats server-internal strings (command names, config option names), not user data
+strcmp | src/config.h | return strcasecmp(s, RM_ConfigOptionToString(config));
+format-s | src/rebloom.c | ctx, "Capacity must be in the range [%s * 2, %lld]",
+strcmp | src/rm_cms.c | if (strcasecmp(cmd, "cms.initbydim") == 0) {
+
+## log or debug output of internal strings, never sent to clients
+format-s | src/common.h | RedisModule_Log(ctx, "error", "Failed to get command %s", cmd); \
+format-s | src/common.h | RedisModule_Log(ctx, "error", "Failed to set ACL categories %s for command %s", acls, \
+format-s | src/common.h | RedisModule_Log(ctx, "error", "Failed to create command %s", cmd); \
+format-s | src/common.h | RedisModule_Log(ctx, "error", "Failed to add ACL category %s", module); \
+format-s | src/rebloom.c | RedisModule_Log(ctx, "notice", "RedisBloom version %d.%d.%d (Git=%s)", REBLOOM_VERSION_MAJOR,
