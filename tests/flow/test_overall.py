@@ -473,6 +473,19 @@ class testRedisBloomNoCodec():
                               'BF.LOADCHUNK', 'crafted', 1, header)
         self.env.assertEqual(0, self.env.cmd('EXISTS', 'crafted'))
 
+    def test_scandump_cursor_bounds(self):
+        env = self.env
+        key = 'bf-cursor-bounds'
+        env.cmd('bf.add', key, 'item')
+        env.assertRaises(ResponseError, env.cmd, 'bf.scandump', key, -1)
+
+        # This small filter fits in one data chunk.
+        first_cursor, _ = env.cmd('bf.scandump', key, 0)
+        end_cursor, data = env.cmd('bf.scandump', key, first_cursor)
+        env.assertEqual(end_cursor, len(data) + 1)
+        env.assertEqual([0, b''], env.cmd('bf.scandump', key, end_cursor))
+        env.assertEqual([0, b''], env.cmd('bf.scandump', key, end_cursor + 1))
+
     def test_scandump(self):
         env = self.env
         env.cmd('FLUSHALL')

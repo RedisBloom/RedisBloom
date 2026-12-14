@@ -491,6 +491,10 @@ static int BFScanDump_RedisCommand(RedisModuleCtx *ctx, RedisModuleString **argv
     if (RedisModule_StringToLongLong(argv[2], &iter) != REDISMODULE_OK) {
         return RedisModule_ReplyWithError(ctx, "Second argument must be numeric");
     }
+    /* Cursors greater than N, the number of filter data bytes, are treated as end-of-dump. */
+    if (iter < 0) {
+        return RedisModule_ReplyWithError(ctx, "ERR cursor must be non-negative");
+    }
 
     RedisModule_ReplyWithArray(ctx, 2);
 
