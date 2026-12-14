@@ -76,11 +76,10 @@ TopK *TopK_Create(uint32_t k, uint32_t width, uint32_t depth, double decay);
 void TopK_Destroy(TopK *topk);
 
 /*  Inserts an 'item' with length 'itemlen' into 'topk' DS.
-    Return value is NULL if no change to Top-K list occurred else,
-    it returns the item expelled from list. If returned pointer
-    is not NULL, it should be free()d.
+    Returns the expelled bucket. Its item is NULL if nothing was expelled;
+    otherwise the caller must free the item.
     Complexity - O(k) */
-char *TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
+HeapBucket TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
                uint64_t *rngState);
 
 /*  Checks whether an 'item' is in Top-K list of 'topk'.

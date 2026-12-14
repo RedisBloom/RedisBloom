@@ -149,13 +149,13 @@ static int TopK_AddCommon(RedisModuleCtx *ctx, RedisModuleString **argv, int arg
     for (int i = 0; i < itemCount; ++i) {
         size_t itemlen;
         const char *item = RedisModule_StringPtrLen(argv[i + firstItem], &itemlen);
-        char *expelledItem = TopK_Add(topk, item, itemlen, 1, &rngState);
+        HeapBucket expelled = TopK_Add(topk, item, itemlen, 1, &rngState);
 
-        if (expelledItem == NULL) {
+        if (expelled.item == NULL) {
             RedisModule_ReplyWithNull(ctx);
         } else {
-            RedisModule_ReplyWithCString(ctx, expelledItem);
-            TOPK_FREE(expelledItem);
+            RedisModule_ReplyWithStringBuffer(ctx, expelled.item, expelled.itemlen);
+            TOPK_FREE(expelled.item);
         }
     }
     RedisModule_Replicate(ctx, "TOPK._ADD_SEEDED", "slv", argv[1], (long long)seed,
@@ -202,13 +202,13 @@ static int TopK_IncrbyCommon(RedisModuleCtx *ctx, RedisModuleString **argv, int 
                         and smaller or equal to 100,000");
             goto final;
         }
-        char *expelledItem = TopK_Add(topk, item, itemlen, (uint32_t)increment, &rngState);
+        HeapBucket expelled = TopK_Add(topk, item, itemlen, (uint32_t)increment, &rngState);
 
-        if (expelledItem == NULL) {
+        if (expelled.item == NULL) {
             RedisModule_ReplyWithNull(ctx);
         } else {
-            RedisModule_ReplyWithCString(ctx, expelledItem);
-            TOPK_FREE(expelledItem);
+            RedisModule_ReplyWithStringBuffer(ctx, expelled.item, expelled.itemlen);
+            TOPK_FREE(expelled.item);
         }
     }
 final:
@@ -293,7 +293,7 @@ static int TopK_List_Cmd(RedisModuleCtx *ctx, RedisModuleString **argv, int argc
     long arrlen = 0;
     for (int i = 0; i < topk->k; ++i) {
         if (heapList[i].count != 0) {
-            RedisModule_ReplyWithCString(ctx, heapList[i].item);
+            RedisModule_ReplyWithStringBuffer(ctx, heapList[i].item, heapList[i].itemlen);
             if (withCount) {
                 RedisModule_ReplyWithLongLong(ctx, heapList[i].count);
             }
@@ -345,7 +345,7 @@ static void TopKRdbSave(RedisModuleIO *io, void *obj) {
     RedisModule_SaveStringBuffer(io, (const char *)topk->heap, topk->k * sizeof(HeapBucket));
     for (uint32_t i = 0; i < topk->k; ++i) {
         if (topk->heap[i].item != NULL) {
-            RedisModule_SaveStringBuffer(io, topk->heap[i].item, strlen(topk->heap[i].item) + 1);
+            RedisModule_SaveStringBuffer(io, topk->heap[i].item, (size_t)topk->heap[i].itemlen + 1);
         } else {
             RedisModule_SaveStringBuffer(io, "", 1);
         }
@@ -425,7 +425,7 @@ static void *TopKRdbLoad(RedisModuleIO *io, int encver) {
         } else {
             bucket->item = it;
             // Keep itemlen consistent with the buffer we actually loaded. Items are
-            // stored as strlen(item) + 1 bytes, so the length is heapSize - 1. The
+            // stored with a trailing NUL, so the length is heapSize - 1. The
             // itemlen carried in the raw heap blob is not used here, as it can be out
             // of sync with the item buffer when the input is malformed.
             bucket->itemlen = (uint32_t)(heapSize - 1);
