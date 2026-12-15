@@ -80,7 +80,7 @@ void TopK_Destroy(TopK *topk);
     otherwise the caller must free the item.
     Complexity - O(k) */
 HeapBucket TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
-               uint64_t *rngState);
+                    uint64_t *rngState);
 
 /*  Checks whether an 'item' is in Top-K list of 'topk'.
     Complexity - O(k) */
