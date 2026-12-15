@@ -192,7 +192,6 @@ KNOWN_FAILURES = [
      'MOD-22013: a value without its keyword is ignored'),
     (r"invalid: CF\.INSERT(NX)? \{a\}cf NOCREATE CAPACITY 100 ITEMS b accepted wrote$",
      'MOD-22014: CF.INSERT and CF.INSERTNX accept NOCREATE with CAPACITY, documented as mutually exclusive'),
-    (r"invalid: BF\.SCANDUMP \{a\}bf -1 accepted$", 'MOD-21754: a negative cursor ends the dump'),
 ]
 
 
