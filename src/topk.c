@@ -140,8 +140,8 @@ static HeapBucket *checkExistInHeap(TopK *topk, const char *item, size_t itemlen
     return NULL;
 }
 
-char *TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
-               uint64_t *rngState) {
+HeapBucket TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
+                    uint64_t *rngState) {
     assert(topk);
     assert(item);
 
@@ -197,8 +197,7 @@ char *TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
             itemHeapPtr->count = maxCount; // Not max of the two, as it might have been decayed
             heapifyDown(topk->heap, topk->k, itemHeapPtr - topk->heap);
         } else {
-            // TOPK_FREE(topk->heap[0].item);
-            char *expelled = topk->heap[0].item;
+            HeapBucket expelled = topk->heap[0];
 
             topk->heap[0].count = maxCount;
             topk->heap[0].fp = fp;
@@ -208,7 +207,7 @@ char *TopK_Add(TopK *topk, const char *item, size_t itemlen, uint32_t increment,
             return expelled;
         }
     }
-    return NULL;
+    return (HeapBucket){0};
 }
 
 bool TopK_Query(TopK *topk, const char *item, size_t itemlen) {

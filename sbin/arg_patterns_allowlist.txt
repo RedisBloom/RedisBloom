@@ -20,9 +20,6 @@ arg-index | src/rm_cms.c | int pos = RMUtil_ArgIndex("WEIGHTS", argv, argc);
 arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSION", argv + 2, argc - 2);
 arg-index | src/rm_tdigest.c | int compression_loc = RMUtil_ArgIndex("COMPRESSION", argv + start_remaining_args,
 arg-index | src/rm_tdigest.c | RMUtil_ArgIndex("OVERRIDE", argv + start_remaining_args, argc - start_remaining_args);
-reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
-reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, expelledItem);
-reply-cstring | src/rm_topk.c | RedisModule_ReplyWithCString(ctx, heapList[i].item);
 
 ## module configuration (MODULE LOAD arguments and CONFIG SET values), not command arguments
 format-s | src/config.c | *err = RedisModule_CreateStringPrintf(NULL, "Invalid value for `%s`", name);
