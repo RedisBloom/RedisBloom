@@ -123,6 +123,7 @@ jobs:
         if: ${{ always() && steps.cov.outputs.file != '' }}
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac
         with:
+          version: v11.4.0
           files: ${{ steps.cov.outputs.file }}
           disable_search: true
           flags: flow
